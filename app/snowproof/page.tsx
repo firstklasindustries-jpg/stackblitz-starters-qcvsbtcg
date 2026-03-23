@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
 type FormState = {
   name: string;
@@ -19,39 +18,11 @@ function isEmail(x: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x);
 }
 
-function toIntOrNull(x: string) {
-  const t = (x ?? "").trim();
-  if (!t) return null;
-  const n = Number(t);
-  if (!Number.isFinite(n)) return null;
-  return Math.max(0, Math.floor(n));
-}
-
-let _supabase: SupabaseClient | null = null;
-function getSupabaseClient() {
-  if (_supabase) return _supabase;
-
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!url || !anon) {
-    throw new Error(
-      "Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY"
-    );
-  }
-
-  _supabase = createClient(url, anon, {
-    auth: { persistSession: false },
-  });
-
-  return _supabase;
-}
-
 export default function SnowProofLanding() {
   const router = useRouter();
   const sp = useSearchParams();
 
-  // FIX: sp kan vara null i vissa Next/TS-typer
+  // Next/TS kan typa sp som nullable i vissa versioner
   const utm_source = sp?.get("utm_source") ?? "";
   const utm_medium = sp?.get("utm_medium") ?? "";
   const utm_campaign = sp?.get("utm_campaign") ?? "";
@@ -89,28 +60,30 @@ export default function SnowProofLanding() {
         return;
       }
 
-      const drivers = toIntOrNull(form.drivers);
-      const sites = toIntOrNull(form.sites);
-
-      const supabase = getSupabaseClient();
-
-      const { error } = await supabase.from("snowproof_leads").insert({
-        name: form.name.trim() || null,
-        company: form.company.trim() || null,
+      const payload = {
+        ...form,
         email,
-        phone: form.phone.trim() || null,
-        drivers,
-        sites,
-        pain: form.pain.trim() || null,
-        source: "snowproof",
-        utm_source: utm_source || null,
-        utm_medium: utm_medium || null,
-        utm_campaign: utm_campaign || null,
-        honeypot: null,
+        utm_source,
+        utm_medium,
+        utm_campaign,
+      };
+
+      const res = await fetch("/api/snowproof/lead", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
       });
 
-      if (error) {
-        setErr("DB error: " + error.message);
+      const raw = await res.text();
+      let data: any = null;
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        // om servern råkar returnera html/text
+      }
+
+      if (!res.ok || !data?.ok) {
+        setErr(data?.error || `API ${res.status}: ${raw.slice(0, 160) || "Något gick fel"}`);
         setLoading(false);
         return;
       }
@@ -145,21 +118,15 @@ export default function SnowProofLanding() {
           <ul className="mt-6 grid gap-3 sm:grid-cols-3">
             <li className="rounded-2xl border border-white/10 bg-white/5 p-4">
               <div className="text-sm font-medium">Mindre “ni var ikke her”</div>
-              <div className="mt-1 text-sm text-white/70">
-                Logg med tid + spor per oppdrag.
-              </div>
+              <div className="mt-1 text-sm text-white/70">Logg med tid + spor per oppdrag.</div>
             </li>
             <li className="rounded-2xl border border-white/10 bg-white/5 p-4">
               <div className="text-sm font-medium">Raskere faktura</div>
-              <div className="mt-1 text-sm text-white/70">
-                Oppdrag → fakturalinjer.
-              </div>
+              <div className="mt-1 text-sm text-white/70">Oppdrag → fakturalinjer.</div>
             </li>
             <li className="rounded-2xl border border-white/10 bg-white/5 p-4">
               <div className="text-sm font-medium">Kundevisning</div>
-              <div className="mt-1 text-sm text-white/70">
-                Borettslag/BRF ser utført arbeid.
-              </div>
+              <div className="mt-1 text-sm text-white/70">Borettslag/BRF ser utført arbeid.</div>
             </li>
           </ul>
         </div>
@@ -271,13 +238,7 @@ export default function SnowProofLanding() {
                 {loading ? "Sender..." : "Bli pilot / Book demo"}
               </button>
 
-              <p className="text-xs text-white/50">
-                Ingen spam. Kun oppfølging for pilot/demo.
-              </p>
-
-              <p className="text-[10px] text-white/40">
-                UTM: {utm_source || "-"} / {utm_medium || "-"} / {utm_campaign || "-"}
-              </p>
+              <p className="text-xs text-white/50">Ingen spam. Kun oppfølging for pilot/demo.</p>
             </form>
           </div>
 
