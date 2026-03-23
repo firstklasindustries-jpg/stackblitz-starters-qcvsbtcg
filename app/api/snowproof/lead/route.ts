@@ -23,6 +23,14 @@ function isEmail(x: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x);
 }
 
+function toIntOrNull(x: any) {
+  if (x === "" || x === null || x === undefined) return null;
+  const n = Number(x);
+  if (!Number.isFinite(n)) return null;
+  if (n < 0) return 0;
+  return Math.floor(n);
+}
+
 export async function GET() {
   return NextResponse.json({ ok: true, route: "snowproof/lead" });
 }
@@ -31,15 +39,16 @@ export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({} as any));
 
+    // Botfälla (dold input)
     const honeypot = String(body.honeypot ?? "").trim();
-    if (honeypot) return NextResponse.json({ ok: true }); // bot -> låtsas ok
+    if (honeypot) return NextResponse.json({ ok: true });
 
     const name = String(body.name ?? "").trim();
     const company = String(body.company ?? "").trim();
     const email = String(body.email ?? "").trim().toLowerCase();
     const phone = String(body.phone ?? "").trim();
-    const drivers = body.drivers === "" || body.drivers == null ? null : Number(body.drivers);
-    const sites = body.sites === "" || body.sites == null ? null : Number(body.sites);
+    const drivers = toIntOrNull(body.drivers);
+    const sites = toIntOrNull(body.sites);
     const pain = String(body.pain ?? "").trim();
 
     const utm_source = String(body.utm_source ?? "").trim();
@@ -50,18 +59,40 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: "Ogiltig e-post" }, { status: 400 });
     }
 
+    // Längd-guard (skydd mot spam)
+    if (name.length > 120 || company.length > 200 || phone.length > 80 || pain.length > 1000) {
+      return NextResponse.json({ ok: false, error: "För lång text" }, { status: 400 });
+    }
+
     const ip = getIp(req);
     const user_agent = req.headers.get("user-agent");
 
     const supabase = supabaseAdmin();
+
+    // Enkel rate limit: max 5 posts / 10 min per IP
+    if (ip) {
+      const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+      const { count } = await supabase
+        .from("snowproof_leads")
+        .select("id", { count: "exact", head: true })
+        .eq("ip", ip)
+        .gte("created_at", since);
+
+      if ((count ?? 0) >= 5) {
+        return NextResponse.json(
+          { ok: false, error: "För många försök. Vänta lite." },
+          { status: 429 }
+        );
+      }
+    }
 
     const { error } = await supabase.from("snowproof_leads").insert({
       name: name || null,
       company: company || null,
       email,
       phone: phone || null,
-      drivers: Number.isFinite(drivers as any) ? drivers : null,
-      sites: Number.isFinite(sites as any) ? sites : null,
+      drivers,
+      sites,
       pain: pain || null,
       source: "snowproof",
       utm_source: utm_source || null,
