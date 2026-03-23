@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
@@ -43,6 +43,7 @@ function getSupabaseClient() {
   _supabase = createClient(url, anon, {
     auth: { persistSession: false },
   });
+
   return _supabase;
 }
 
@@ -50,13 +51,10 @@ export default function SnowProofLanding() {
   const router = useRouter();
   const sp = useSearchParams();
 
-  const utm = useMemo(() => {
-    return {
-      utm_source: sp.get("utm_source") ?? "",
-      utm_medium: sp.get("utm_medium") ?? "",
-      utm_campaign: sp.get("utm_campaign") ?? "",
-    };
-  }, [sp]);
+  // FIX: sp kan vara null i vissa Next/TS-typer
+  const utm_source = sp?.get("utm_source") ?? "";
+  const utm_medium = sp?.get("utm_medium") ?? "";
+  const utm_campaign = sp?.get("utm_campaign") ?? "";
 
   const [form, setForm] = useState<FormState>({
     name: "",
@@ -105,14 +103,13 @@ export default function SnowProofLanding() {
         sites,
         pain: form.pain.trim() || null,
         source: "snowproof",
-        utm_source: utm.utm_source || null,
-        utm_medium: utm.utm_medium || null,
-        utm_campaign: utm.utm_campaign || null,
+        utm_source: utm_source || null,
+        utm_medium: utm_medium || null,
+        utm_campaign: utm_campaign || null,
         honeypot: null,
       });
 
       if (error) {
-        // Vanliga fel: RLS-policy saknas, fel tabellnamn, etc.
         setErr("DB error: " + error.message);
         setLoading(false);
         return;
@@ -136,30 +133,30 @@ export default function SnowProofLanding() {
           <h1 className="mt-5 text-4xl font-semibold tracking-tight sm:text-5xl">
             SnowProof.
             <span className="block text-white/70">
-              Bevis på utfört brøyte-/strøjobb på 10 sek.
+              Bevis på utført brøyte-/strøjobb på 10 sek.
             </span>
           </h1>
 
           <p className="mt-4 max-w-2xl text-lg text-white/70">
-            Start/Stop → GPS + tid + (valfritt) foto → PDF-rapport + fakturaunderlag.
-            Mindre tjafs. Snabbare faktura. Tryggare avtal.
+            Start/Stop → GPS + tid + (valfritt) foto → PDF-rapport + fakturagrunnlag.
+            Mindre diskusjon. Raskere faktura. Tryggere avtaler.
           </p>
 
           <ul className="mt-6 grid gap-3 sm:grid-cols-3">
             <li className="rounded-2xl border border-white/10 bg-white/5 p-4">
               <div className="text-sm font-medium">Mindre “ni var ikke her”</div>
               <div className="mt-1 text-sm text-white/70">
-                Logg med tid + spår per oppdrag.
+                Logg med tid + spor per oppdrag.
               </div>
             </li>
             <li className="rounded-2xl border border-white/10 bg-white/5 p-4">
               <div className="text-sm font-medium">Raskere faktura</div>
               <div className="mt-1 text-sm text-white/70">
-                Oppdrag → fakturarader.
+                Oppdrag → fakturalinjer.
               </div>
             </li>
             <li className="rounded-2xl border border-white/10 bg-white/5 p-4">
-              <div className="text-sm font-medium">Kundportal</div>
+              <div className="text-sm font-medium">Kundevisning</div>
               <div className="mt-1 text-sm text-white/70">
                 Borettslag/BRF ser utført arbeid.
               </div>
@@ -169,9 +166,9 @@ export default function SnowProofLanding() {
 
         <div className="grid gap-8 lg:grid-cols-2">
           <div className="rounded-3xl border border-white/10 bg-white/5 p-6">
-            <h2 className="text-xl font-semibold">Boka demo / bli pilot</h2>
+            <h2 className="text-xl font-semibold">Book demo / bli pilot</h2>
             <p className="mt-2 text-sm text-white/70">
-              Lämna kontakt så ringer jag upp. Demo tar 3 minuter.
+              Legg igjen kontakt, så ringer jeg. Demo tar 3 minutter.
             </p>
 
             <form onSubmit={onSubmit} className="mt-6 space-y-4">
@@ -186,7 +183,7 @@ export default function SnowProofLanding() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="text-sm text-white/80">Namn</label>
+                  <label className="text-sm text-white/80">Navn</label>
                   <input
                     className="mt-1 w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 outline-none"
                     value={form.name}
@@ -195,7 +192,7 @@ export default function SnowProofLanding() {
                   />
                 </div>
                 <div>
-                  <label className="text-sm text-white/80">Företag</label>
+                  <label className="text-sm text-white/80">Firma</label>
                   <input
                     className="mt-1 w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 outline-none"
                     value={form.company}
@@ -271,11 +268,15 @@ export default function SnowProofLanding() {
                 disabled={loading}
                 className="w-full rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-black disabled:opacity-60"
               >
-                {loading ? "Sender..." : "Bli pilot / Boka demo"}
+                {loading ? "Sender..." : "Bli pilot / Book demo"}
               </button>
 
               <p className="text-xs text-white/50">
                 Ingen spam. Kun oppfølging for pilot/demo.
+              </p>
+
+              <p className="text-[10px] text-white/40">
+                UTM: {utm_source || "-"} / {utm_medium || "-"} / {utm_campaign || "-"}
               </p>
             </form>
           </div>
@@ -283,33 +284,22 @@ export default function SnowProofLanding() {
           <div className="rounded-3xl border border-white/10 bg-white/5 p-6">
             <h3 className="text-lg font-semibold">Hva du får (pilot)</h3>
             <ol className="mt-3 space-y-3 text-sm text-white/75">
-              <li>
-                <b>1)</b> Start/Stop oppdrag på mobilen
-              </li>
-              <li>
-                <b>2)</b> GPS + tid under jobb
-              </li>
-              <li>
-                <b>3)</b> Foto før/etter (valfritt)
-              </li>
-              <li>
-                <b>4)</b> PDF-rapport automatisk
-              </li>
-              <li>
-                <b>5)</b> Eksport til faktura
-              </li>
+              <li><b>1)</b> Start/Stop på mobilen</li>
+              <li><b>2)</b> GPS + tid under jobb</li>
+              <li><b>3)</b> Foto før/etter (valgfritt)</li>
+              <li><b>4)</b> PDF-rapport automatisk</li>
+              <li><b>5)</b> Eksport til faktura</li>
             </ol>
 
             <div className="mt-6 rounded-2xl border border-white/10 bg-black/30 p-4">
               <div className="text-sm font-medium">Demo på 3 min</div>
               <div className="mt-1 text-sm text-white/70">
-                Jag visar exakt: start → stopp → rapport → fakturarad.
+                Jeg viser: start → stopp → rapport → fakturalinje.
               </div>
             </div>
 
             <div className="mt-6 text-xs text-white/50">
-              Tips: dela länken med <b>utm_source=call</b> när du ringer, så ser du
-              vilka leads som kom från calls.
+              Tips: del lenken med <b>utm_source=call</b> når du ringer, så ser du hvilke leads som kom fra calls.
             </div>
           </div>
         </div>
